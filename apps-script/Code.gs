@@ -47,6 +47,14 @@ const PRODUCT_ROWS = 15;   // max rows of the all-time product table
 const YEAR_ROWS = 10;      // max rows of the per-year table
 const PIVOT_COLS = 21;     // month + 20 product columns reserved for the monthly revenue chart
 const PROBE_CELL = 'M1';   // unused _dash cell used to detect the formula separator
+const SHOW_HELPER = true;  // keep _dash visible (set false to hide it on rebuild)
+
+// Packages: optional display names and chart colors (sheet created and seeded by the rebuild)
+const PKG_SHEET = 'Packages';
+const PKG_HEAD = ['Package', 'Color', 'Unity name']; // A: display name, B: #rrggbb, C: product_name in data
+const PKG_PALETTE = ['#4285F4', '#EA4335', '#FBBC04', '#34A853', '#FF6D01', '#46BDC6', '#AB47BC',
+  '#7BAAF7', '#F07B72', '#FCD04F', '#71C287', '#8D6E63'];
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
 /** _dash column blocks (1-based start column). Pivot is last so it can grow freely. */
 const COL = { scalars: 14, daily: 21, traffic: 26, totals: 31, pivot: 41 };
@@ -66,7 +74,7 @@ const MROW = { rev: 5, sales: 6, vis: 7, free: 8 };
 /** All user-facing text lives here (translate this object to localize). */
 const LABELS = {
   menu: { title: 'Unity Sync', rebuild: 'Rebuild dashboard', migrate: 'Migrate legacy sheets → data',
-    token: 'Setup sync token / show token', info: 'Web app deploy info' },
+    token: 'Setup sync token / show token', info: 'Web app deploy info', colors: 'Apply package colors' },
   title: 'Unity Asset Store · Dashboard',
   updated: '"Data through "yyyy-mm-dd',
   months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
@@ -99,6 +107,7 @@ const LABELS = {
     'Conversion = sales / page visits, paid products only. "downloads" is not used: it includes re-downloads.',
     'Data is pushed by the Chrome extension (Unity Publisher Sync): tables and charts update by themselves, no rebuild needed.',
     'Free product = total revenue 0 and free obtained > 0 (detected automatically). The monthly chart shows up to 20 paid products.',
+    'Names and chart colors come from the "Packages" sheet: rename a product or merge several products into one package there.',
   ],
   help: {
     data: ['month', 'product', 'sales', 'revenue', 'gross', 'visits', 'wishlist', 'cart', 'free', 'year', 'is free', 'day'],
@@ -135,7 +144,16 @@ function onOpen() {
     .addItem(m.migrate, 'migrateLegacySheets')
     .addItem(m.token, 'setupSyncToken')
     .addItem(m.info, 'showDeployInfo')
+    .addItem(m.colors, 'applyPackageColors')
     .addToUi();
+  try { applyPackageColors(); } catch (err) { console.warn(err); }
+  // Extension point: define onOpenExtensions() in another .gs file to add your own menus.
+  if (typeof onOpenExtensions === 'function') onOpenExtensions();
+}
+
+/** Simple trigger: recolors the charts when the Packages sheet is edited. */
+function onEdit(e) {
+  if (e && e.range && e.range.getSheet().getName() === PKG_SHEET) applyPackageColors();
 }
 
 /**
@@ -563,13 +581,16 @@ function buildDashboard() {
   dash.clearConditionalFormatRules();
 
   const L = layout();
+  ensurePackages(ss);
   writeHelper(help);
   writeDashboard(dash, L);
   const semi = needsSemicolons(help);
   [help, dash].forEach((s) => fixLocale(s, semi));
   SpreadsheetApp.flush();
   addCharts(dash, help, L);
-  help.hideSheet();
+  if (SHOW_HELPER) help.showSheet(); else help.hideSheet();
+  SpreadsheetApp.flush();
+  applyPackageColors();
   dash.activate();
 }
 
@@ -583,8 +604,10 @@ function writeHelper(help) {
   const Hh = LABELS.help;
   const dataLet = (tail) => `=IFERROR(LET(d,${DATA_SHEET}!A2:N,f,FILTER(d,CHOOSECOLS(d,1)<>""),dt,CHOOSECOLS(f,1),${tail}),"")`;
   help.getRange(1, 1, 1, 12).setValues([Hh.data]);
-  // unified rows: month (text), product, sales, revenue, gross, visits, wishlist, cart, free
-  help.getRange('A2').setFormula(dataLet('HSTACK(ARRAYFORMULA(IF(ISNUMBER(dt),YEAR(dt)&"-"&TEXT(MONTH(dt),"00"),LEFT(dt,7))),CHOOSECOLS(f,3,4,5,6,7,9,11,14))'));
+  // unified rows: month (text), product (Packages display name), sales, revenue, gross, visits, wishlist, cart, free
+  const pkg = `'${PKG_SHEET}'!`;
+  const pkgName = `ARRAYFORMULA(LET(n,CHOOSECOLS(f,3),m,IFERROR(VLOOKUP(n,HSTACK(${pkg}C2:C,${pkg}A2:A),2,FALSE),""),IF(m="",n,m)))`;
+  help.getRange('A2').setFormula(dataLet(`HSTACK(ARRAYFORMULA(IF(ISNUMBER(dt),YEAR(dt)&"-"&TEXT(MONTH(dt),"00"),LEFT(dt,7))),${pkgName},CHOOSECOLS(f,4,5,6,7,9,11,14))`));
   help.getRange('J2').setFormula(`=ARRAYFORMULA(IF(${lr('A')}="",,VALUE(LEFT(${lr('A')},4))))`);
   // free product = zero revenue and some free_obtained (computed in the totals block)
   help.getRange('K2').setFormula(`=ARRAYFORMULA(IF(${lr('B')}="",,IFERROR(VLOOKUP(${lr('B')},{${lr(H.tName)},${lr(H.tIsFree)}},2,FALSE),0)))`);
@@ -810,4 +833,82 @@ function fixLocale(sheet, semi) {
   sheet.getDataRange().getFormulas().forEach((row, i) => row.forEach((f, j) => {
     if (f && f.includes(',')) sheet.getRange(i + 1, j + 1).setFormula(toLocaleFormula(f));
   }));
+}
+
+// ============================================================================
+// Packages: display names and chart colors
+// ============================================================================
+
+/**
+ * Creates the Packages sheet if missing and appends a row for every product_name of the data
+ * sheet that is not mapped yet (display name = product name, next palette color).
+ * Rows are never removed or reordered: edit them freely.
+ */
+function ensurePackages(ss) {
+  let sh = ss.getSheetByName(PKG_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(PKG_SHEET);
+    sh.getRange(1, 1, 1, PKG_HEAD.length).setValues([PKG_HEAD]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(1, 220); sh.setColumnWidth(2, 90); sh.setColumnWidth(3, 320);
+  }
+  const data = ss.getSheetByName(DATA_SHEET);
+  if (!data || data.getLastRow() < 2) return sh;
+  const names = data.getRange(2, 3, data.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim()).filter(Boolean);
+  const last = Math.max(sh.getLastRow(), 1);
+  const known = new Set(last > 1 ? sh.getRange(2, 3, last - 1, 1).getValues().map((r) => String(r[0]).trim()) : []);
+  const rows = [];
+  [...new Set(names)].forEach((n) => {
+    if (known.has(n)) return;
+    rows.push([n, PKG_PALETTE[(last - 1 + rows.length) % PKG_PALETTE.length], n]);
+  });
+  if (rows.length) sh.getRange(last + 1, 1, rows.length, 3).setValues(rows);
+  return sh;
+}
+
+/** Black or white text, whichever reads better on the given #rrggbb background. */
+function textColorFor(hex) {
+  const v = parseInt(hex.slice(1), 16);
+  const lum = 0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255);
+  return lum > 150 ? '#000000' : '#ffffff';
+}
+
+/** Reads Packages A:B into {display name: color} and paints each Color cell with its color. */
+function packageColors(ss) {
+  const sh = ss.getSheetByName(PKG_SHEET);
+  const map = {};
+  if (!sh || sh.getLastRow() < 2) return map;
+  const vals = sh.getRange(2, 1, sh.getLastRow() - 1, 2).getDisplayValues();
+  const bg = [], fc = [];
+  vals.forEach(([name, color]) => {
+    const n = String(name).trim(), c = String(color).trim();
+    const ok = HEX_RE.test(c);
+    if (n && ok && !(n in map)) map[n] = c;
+    bg.push([ok ? c : null]);
+    fc.push([ok ? textColorFor(c) : null]);
+  });
+  sh.getRange(2, 2, vals.length, 1).setBackgrounds(bg).setFontColors(fc);
+  return map;
+}
+
+/**
+ * Sets the color of every chart series (in any sheet) whose header matches a key of `colors`.
+ * ASSUMPTION: the first column of the chart's first range is the domain and series follow in order.
+ * Charts with no matching header are left untouched.
+ */
+function applySeriesColors(ss, colors) {
+  ss.getSheets().forEach((sheet) => sheet.getCharts().forEach((chart) => {
+    const r = chart.getRanges()[0];
+    if (!r || r.getNumColumns() < 2) return;
+    const heads = r.getSheet().getRange(r.getRow(), r.getColumn() + 1, 1, r.getNumColumns() - 1).getDisplayValues()[0];
+    const series = {};
+    heads.forEach((h, i) => { if (colors[String(h).trim()]) series[i] = { color: colors[String(h).trim()] }; });
+    if (Object.keys(series).length) sheet.updateChart(chart.modify().setOption('series', series).build());
+  }));
+}
+
+/** Menu / trigger entry point: applies the Packages colors to all charts. */
+function applyPackageColors() {
+  const ss = SpreadsheetApp.getActive();
+  applySeriesColors(ss, packageColors(ss));
 }

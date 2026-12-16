@@ -54,6 +54,20 @@ rows are copied and de-duplicated into `data`; legacy sheets are left untouched 
 3. Open the extension options, paste the **Web App URL** and the **token**, click **Save & test connection**.
 4. Log in to [publisher.unity.com](https://publisher.unity.com) in the same Chrome profile and click **Sync now**.
 
+## Packages: names and colors
+
+The rebuild creates a **`Packages`** sheet with one row per product (`Package` | `Color` | `Unity name`):
+
+- **Package** — the name shown in the dashboard. Give several products the same Package to merge them
+  (e.g. a renamed product); leave the default to keep the Unity name.
+- **Color** — `#rrggbb`; every chart series whose name matches a Package gets that color
+  (the cell is painted with it). Colors are re-applied on rebuild, when the sheet is opened,
+  when `Packages` is edited and from *Unity Sync → Apply package colors*.
+- **Unity name** — `product_name` as stored in the data sheet. New products are appended at the next rebuild.
+
+The `_dash` helper sheet stays visible (`SHOW_HELPER` in `Code.gs`). To add your own menu from another
+`.gs` file, define `onOpenExtensions()`: it is called at the end of `onOpen`.
+
 ## Data
 
 Sheet `data`, one row per day and product with any activity:
