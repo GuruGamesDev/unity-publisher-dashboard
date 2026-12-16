@@ -57,4 +57,5 @@ Rows are upserted: re-sent days update existing rows instead of duplicating them
 | `extension/` | Chrome MV3 extension |
 | `apps-script/` | Apps Script backend (Web App + migration + dashboard) |
 | `docs/` | Documentation |
+| `tools/DemoData.gs` | Fills an empty copy of the template with fictional data, for screenshots and demos |
 | `legacy/csv_downloader` | Original console script (manual CSV export), kept for reference |
