@@ -92,7 +92,7 @@ const chromeBadge = {
     }[state];
     await chrome.action.setBadgeText({ text: view[0] });
     await chrome.action.setBadgeBackgroundColor({ color: view[1] });
-    await chrome.action.setTitle({ title: title || 'Unity Publisher Sync' });
+    await chrome.action.setTitle({ title: title || 'Unity Publisher Dashboard' });
   },
 };
 
@@ -125,7 +125,7 @@ export function runSync({ force = false } = {}, overrides = {}) {
 async function doSync(force, d) {
   const state = await d.store.get(KEYS);
   if (!state.webAppUrl || !state.token) {
-    await d.badge.set('set', 'Unity Publisher Sync: open the options to configure');
+    await d.badge.set('set', 'Unity Publisher Dashboard: open the options to configure');
     return { status: 'skipped', reason: 'no-config' };
   }
   const now = d.now();
@@ -135,7 +135,7 @@ async function doSync(force, d) {
   }
 
   await d.store.set({ syncInProgressSince: now.getTime() });
-  await d.badge.set('running', 'Unity Publisher Sync: syncing…');
+  await d.badge.set('running', 'Unity Publisher Dashboard: syncing…');
   try {
     const result = await execute(d, state, now);
     await d.store.set({

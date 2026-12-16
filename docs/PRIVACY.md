@@ -1,10 +1,10 @@
-# Privacy policy — Unity Publisher Sync
+# Privacy policy — Unity Publisher Dashboard
 
 [← Back to README](../README.md)
 
 *Last updated: 2026-12-16*
 
-Unity Publisher Sync is a Chrome extension that copies your Unity Asset Store publisher analytics
+Unity Publisher Dashboard is a Chrome extension that copies your Unity Asset Store publisher analytics
 into a Google Sheet that **you** own. It has no server of its own.
 
 ## Data accessed

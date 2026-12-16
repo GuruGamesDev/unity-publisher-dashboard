@@ -1,5 +1,5 @@
 /**
- * Unity Publisher Sync - demo data generator (optional, NOT part of the template).
+ * Unity Publisher Dashboard - demo data generator (optional, NOT part of the template).
  *
  * Fills an EMPTY copy of the template with fictional, randomly generated data and rebuilds the
  * dashboard, so you can take screenshots without exposing your real sales.

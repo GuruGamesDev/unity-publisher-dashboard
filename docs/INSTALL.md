@@ -12,7 +12,7 @@ Two pieces work together:
 1. **[Make a copy of the template sheet](https://docs.google.com/spreadsheets/d/1UZ2yYVaRSru8PzYcQBMd_aPcCUiepKdxN62LwoDemlk/copy)**
    — it already contains the Apps Script and the (empty) dashboard.
 2. In your copy: *Unity Sync → Setup sync token* — authorize the script (Google shows an "unverified app"
-   warning for personal scripts: *Advanced → Go to Unity Publisher Sync*) and copy the token shown.
+   warning for personal scripts: *Advanced → Go to Unity Publisher Dashboard*) and copy the token shown.
 3. *Extensions → Apps Script → Deploy → New deployment → Web app*,
    **Execute as: Me**, **Who has access: Anyone**. Copy the Web App URL (ends with `/exec`).
    ("Anyone" is required so the extension can call it without a Google login; every request is protected by the token.)
