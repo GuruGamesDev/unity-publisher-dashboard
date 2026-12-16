@@ -684,7 +684,7 @@ function writeDashboard(dash, L) {
   dash.setColumnWidth(1, 16);
   dash.setColumnWidths(2, 10, 118);
   dash.getRange('B1').setValue(LABELS.title).setFontSize(18).setFontWeight('bold');
-  dash.getRange('B2').setFormula(`=${hc(H.last, 2)}`).setNumberFormat(LABELS.updated).setFontColor('#6b7280');
+  dash.getRange('B2').setFormula(`=${hc(H.last, 2)}`).setNumberFormat(LABELS.updated).setFontColor('#6b7280').setHorizontalAlignment('left');
 
   // overall KPI cards
   const lastM = hc(H.lastMonth, 2), lastY = hc(H.lastYear, 2), lastD = hc(H.last, 2);
