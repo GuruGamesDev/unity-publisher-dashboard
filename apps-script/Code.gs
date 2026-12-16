@@ -42,8 +42,10 @@ const PROP = { TOKEN: 'SYNC_TOKEN', SS_ID: 'SPREADSHEET_ID' };
 
 // Dashboard layout
 const CHART_ROWS = 17;     // sheet rows reserved for one chart (320px)
-const TOP_N = 10;          // rows in the "top products last 30 days" table
-const PRODUCT_ROWS = 15;   // max rows of the all-time product table
+let TOP_N = 10;            // rows of the "top products last 30 days" table: recomputed on rebuild
+const TOP_N_MAX = 10;      // upper bound of TOP_N
+let PRODUCT_ROWS = 15;     // rows of the all-time product table: recomputed on rebuild (packages + PRODUCT_SPARE)
+const PRODUCT_SPARE = 1;   // empty rows kept for new products
 let YEAR_ROWS = 10;        // rows of the per-year table: recomputed on rebuild (years in data + YEAR_SPARE)
 const YEAR_SPARE = 2;      // empty rows kept for future years before the notes
 const PIVOT_COLS = 21;     // month + 20 product columns reserved for the monthly revenue chart
@@ -581,10 +583,12 @@ function buildDashboard() {
   dash.clear();
   dash.clearConditionalFormatRules();
 
+  ensurePackages(ss);
   YEAR_ROWS = countYears(ss.getSheetByName(DATA_SHEET), 1, 2) + YEAR_SPARE;
+  PRODUCT_ROWS = countPackages(ss) + PRODUCT_SPARE;
+  TOP_N = Math.min(TOP_N_MAX, PRODUCT_ROWS);
   const L = layout();
   fitRows(dash, L.notes + LABELS.notes.length + 1); // one empty row after the last note
-  ensurePackages(ss);
   writeHelper(help);
   writeDashboard(dash, L);
   const semi = needsSemicolons(help);
@@ -929,4 +933,20 @@ function fitRows(sheet, rows) {
   const n = sheet.getMaxRows();
   if (n < rows) sheet.insertRowsAfter(n, rows - n);
   else if (n > rows) sheet.deleteRows(rows + 1, n - rows);
+}
+
+/** Number of distinct names shown in the dashboard: data product_name mapped through Packages. */
+function countPackages(ss) {
+  const data = ss.getSheetByName(DATA_SHEET);
+  if (!data || data.getLastRow() < 2) return 1;
+  const map = {};
+  const pk = ss.getSheetByName(PKG_SHEET);
+  if (pk && pk.getLastRow() > 1) {
+    pk.getRange(2, 1, pk.getLastRow() - 1, 3).getDisplayValues().forEach(([name, , src]) => {
+      if (String(name).trim() && String(src).trim()) map[String(src).trim()] = String(name).trim();
+    });
+  }
+  const names = data.getRange(2, 3, data.getLastRow() - 1, 1).getDisplayValues()
+    .map((r) => String(r[0]).trim()).filter(Boolean).map((n) => map[n] || n);
+  return Math.max(new Set(names).size, 1);
 }
