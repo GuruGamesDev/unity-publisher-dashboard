@@ -1,6 +1,6 @@
 # Unity Publisher Dashboard
 
-**Your Unity Asset Store sales, in your own Google Sheet, every day — without lifting a finger.**
+**Your Unity Asset Store sales, in your own Google Sheet, every day.**
 
 The Publisher Portal shows you numbers; it doesn't let you *own* them. Unity Publisher Dashboard copies your
 daily analytics (sales, revenue, page views, wishlists, refunds, free downloads…) into a Google Sheet
