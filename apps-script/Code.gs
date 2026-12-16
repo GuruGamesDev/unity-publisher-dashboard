@@ -76,7 +76,7 @@ const MROW = { rev: 5, sales: 6, vis: 7, free: 8 };
 
 /** All user-facing text lives here (translate this object to localize). */
 const LABELS = {
-  menu: { title: 'Unity Sync', rebuild: 'Rebuild dashboard', migrate: 'Migrate legacy sheets → data',
+  menu: { title: 'Unity Dashboard', rebuild: 'Rebuild dashboard', migrate: 'Migrate legacy sheets → data',
     token: 'Setup sync token / show token', info: 'Web app deploy info', colors: 'Apply package colors' },
   title: 'Unity Asset Store · Dashboard',
   updated: '"Data through "yyyy-mm-dd',
@@ -120,7 +120,7 @@ const LABELS = {
     isFree: 'is free',
   },
   setup: {
-    title: 'Unity Sync · token',
+    title: 'Unity Dashboard · token',
     body: 'Copy this token into the extension options, together with the web app URL.',
     steps: ['Extensions > Apps Script > Deploy > New deployment > type "Web app"',
       'Execute as: Me · Who has access: Anyone',
@@ -139,7 +139,7 @@ const LABELS = {
 // Menu and setup
 // ============================================================================
 
-/** Simple trigger: adds the "Unity Sync" menu. */
+/** Simple trigger: adds the "Unity Dashboard" menu. */
 function onOpen() {
   const m = LABELS.menu;
   SpreadsheetApp.getUi().createMenu(m.title)
@@ -449,7 +449,7 @@ function respond(fn) {
 
 function authorize(token) {
   const expected = PropertiesService.getScriptProperties().getProperty(PROP.TOKEN);
-  if (!expected) throw new ApiError('NOT_CONFIGURED', 'Run "Unity Sync > Setup sync token" in the spreadsheet first.');
+  if (!expected) throw new ApiError('NOT_CONFIGURED', 'Run "Unity Dashboard > Setup sync token" in the spreadsheet first.');
   if (!safeEqual(token, expected)) throw new ApiError('BAD_TOKEN', 'Invalid token.');
 }
 

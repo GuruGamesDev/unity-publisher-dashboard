@@ -11,7 +11,7 @@ Two pieces work together:
 
 1. **[Make a copy of the template sheet](https://docs.google.com/spreadsheets/d/1UZ2yYVaRSru8PzYcQBMd_aPcCUiepKdxN62LwoDemlk/copy)**
    — it already contains the Apps Script and the (empty) dashboard.
-2. In your copy: *Unity Sync → Setup sync token* — authorize the script (Google shows an "unverified app"
+2. In your copy: *Unity Dashboard → Setup sync token* — authorize the script (Google shows an "unverified app"
    warning for personal scripts: *Advanced → Go to Unity Publisher Dashboard*) and copy the token shown.
 3. *Extensions → Apps Script → Deploy → New deployment → Web app*,
    **Execute as: Me**, **Who has access: Anyone**. Copy the Web App URL (ends with `/exec`).
@@ -20,7 +20,7 @@ Two pieces work together:
 <details><summary>Manual install in an existing sheet</summary>
 
 Paste [`apps-script/Code.gs`](../apps-script/Code.gs) into *Extensions → Apps Script*, reload the sheet, then follow
-steps 2–3 and run *Unity Sync → Rebuild dashboard* once.
+steps 2–3 and run *Unity Dashboard → Rebuild dashboard* once.
 </details>
 
 ## 2. Chrome extension
@@ -40,10 +40,10 @@ The rebuild creates a **`Packages`** sheet with one row per product (`Package` |
   (e.g. a renamed product); leave the default to keep the Unity name.
 - **Color** — `#rrggbb`; every chart series whose name matches a Package gets that color
   (the cell is painted with it). Colors are re-applied on rebuild, when the sheet is opened,
-  when `Packages` is edited and from *Unity Sync → Apply package colors*.
+  when `Packages` is edited and from *Unity Dashboard → Apply package colors*.
 - **Unity name** — `product_name` as stored in the data sheet. New products are appended at the next rebuild.
 
-## Sheet menu: *Unity Sync*
+## Sheet menu: *Unity Dashboard*
 
 | Item | When to use it |
 |---|---|
@@ -61,7 +61,7 @@ The rebuild creates a **`Packages`** sheet with one row per product (`Package` |
 
 ## Coming from the legacy CSV workflow
 
-Have yearly sheets (`2025_data`, …)? Run *Unity Sync → Migrate legacy sheets → data*:
+Have yearly sheets (`2025_data`, …)? Run *Unity Dashboard → Migrate legacy sheets → data*:
 rows are copied and de-duplicated into `data`; legacy sheets are left untouched for you to check and delete.
 
 The original one-shot console script is still available in [`legacy/csv_downloader`](../legacy/csv_downloader):
@@ -79,5 +79,5 @@ The toolbar badge shows the sync status:
 | `!` | Last sync failed | Open the popup/options to read the error. Most often you are not logged in to publisher.unity.com: log in and click **Sync now** |
 | *(none)* | Everything is fine | — |
 
-- **`BAD_TOKEN` error** — the token in the extension doesn't match the sheet: *Unity Sync → Setup sync token / show token* and paste it again.
+- **`BAD_TOKEN` error** — the token in the extension doesn't match the sheet: *Unity Dashboard → Setup sync token / show token* and paste it again.
 - **Changes to `Code.gs` have no effect** — a Web App runs the deployed version: *Deploy → Manage deployments → Edit → Version: New version*.

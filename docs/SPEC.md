@@ -40,7 +40,7 @@ Sheet `data`, header in row 1, exactly these 14 columns:
 
 Apps Script `doGet` / `doPost`, deployed with *Execute as: Me*, *Who has access: Anyone*.
 
-- **Auth**: shared secret in Script Properties `SYNC_TOKEN`, created by *Unity Sync → Setup sync token*.
+- **Auth**: shared secret in Script Properties `SYNC_TOKEN`, created by *Unity Dashboard → Setup sync token*.
   Every request carries `token`. The spreadsheet id is stored in `SPREADSHEET_ID` by the same menu item
   (a copied sheet discards the inherited token).
 - Apps Script redirects (302 → `script.googleusercontent.com`): the extension uses `redirect: 'follow'`
@@ -131,5 +131,5 @@ Rules:
 - **Labels**: all UI text is in the `LABELS` object (English), for easy translation.
 - **Locale**: in `;`-separator locales formulas are converted after being written
   (`needsSemicolons` / `toLocaleFormula` / `fixLocale`); formulas must not contain decimal literals.
-- Menu *Unity Sync*: Rebuild dashboard, Migrate legacy sheets → data, Setup sync token / show token,
+- Menu *Unity Dashboard*: Rebuild dashboard, Migrate legacy sheets → data, Setup sync token / show token,
   Web app deploy info, Apply package colors. Another `.gs` file can add items by defining `onOpenExtensions()`.

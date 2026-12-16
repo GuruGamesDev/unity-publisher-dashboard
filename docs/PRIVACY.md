@@ -28,4 +28,4 @@ In `chrome.storage.local`, on your device only: the Web App URL, its access toke
 
 ## Contact
 
-Questions: open an issue on [GitHub](https://github.com/GuruGamesDev/unity-publisher-sync/issues).
+Questions: open an issue on [GitHub](https://github.com/GuruGamesDev/unity-publisher-dashboard/issues).
