@@ -1,100 +1,42 @@
 # Unity Publisher Sync
 
-Automatically sync your **Unity Asset Store Publisher** analytics (sales, revenue, page views,
-wishlists, refunds, free downloads…) into a **Google Sheet** with a ready-made dashboard —
-once a day, without lifting a finger.
+**Your Unity Asset Store sales, in your own Google Sheet, every day — without lifting a finger.**
 
-- **Chrome extension (MV3)** — reads your data from the Publisher Portal using your own logged-in session.
-- **Google Sheet + Apps Script** — stores daily rows in a single `data` sheet and builds a formula-driven dashboard
-  (monthly revenue per product, traffic, last 30 days, per-product and per-year tables).
+The Publisher Portal shows you numbers; it doesn't let you *own* them. Unity Publisher Sync copies your
+daily analytics (sales, revenue, page views, wishlists, refunds, free downloads…) into a Google Sheet
+you control, and builds a dashboard on top of it.
 
-> Unofficial tool, not affiliated with Unity Technologies. It relies on the Publisher Portal's internal
-> API, which may change without notice.
+## What you get
 
-## How it works
+- **Zero-effort daily sync** — runs by itself when Chrome starts or when you open your sheet. No CSV exports, no copy-paste.
+- **Your full history** — the first run finds your earliest package and imports everything since then.
+- **A ready-made dashboard** — all-time and year-to-date revenue, last 30 days vs the previous 30,
+  monthly revenue per product, traffic and conversion, top products.
+- **Data you own** — plain rows in a sheet: build your own charts, pivots, forecasts, or export them anywhere.
+- **Accurate over time** — recent days are re-checked automatically, so late refunds and revisions are picked up.
+- **Your packages, your way** — rename, merge (e.g. a re-released product) and color your packages across all charts.
+- **Private by design** — no servers in between: your Unity session stays in your browser, your data goes only to your sheet.
+- **Free and open source** — [MIT](LICENSE).
 
-```mermaid
-flowchart LR
-  A[Chrome starts<br/>or you open the sheet] --> B{Synced today?}
-  B -- yes --> Z[skip]
-  B -- no --> C[GET status from Web App<br/>last date in sheet]
-  C --> D[Fetch daily metrics from<br/>publisher.unity.com]
-  D --> E[POST rows to Web App<br/>upsert into data]
-  E --> F[Dashboard updates by itself]
-```
+## Get started
 
-- **Incremental**: only the missing days are downloaded (plus the last 14 days, to pick up late revisions such as refunds).
-- **First run**: the start date is discovered automatically (month-by-month probing back to your first package).
-- **At most once a day**: triggered when Chrome starts and when you open your sheet. Manual "Sync now" is always available.
-- **Passive status**: the toolbar badge shows `SET` (not configured), `…` (syncing) or `!` (error, e.g. not logged in to the portal).
+Setup takes about 5 minutes: copy the template sheet, deploy it as a web app, install the extension.
 
-## Setup
+➡️ **[Installation guide](docs/INSTALL.md)**
 
-### 1. Google Sheet + Apps Script
-1. **[Make a copy of the template sheet](https://docs.google.com/spreadsheets/d/1UZ2yYVaRSru8PzYcQBMd_aPcCUiepKdxN62LwoDemlk/copy)**
-   — it already contains the Apps Script and the (empty) dashboard.
-2. In your copy: *Unity Sync → Setup sync token* — authorize the script (Google shows an "unverified app"
-   warning for personal scripts: *Advanced → Go to Unity Publisher Sync*) and copy the token shown.
-3. *Extensions → Apps Script → Deploy → New deployment → Web app*,
-   **Execute as: Me**, **Who has access: Anyone**. Copy the Web App URL (ends with `/exec`).
-   ("Anyone" is required so the extension can call it without a Google login; every request is protected by the token.)
+## Learn more
 
-<details><summary>Manual install in an existing sheet</summary>
-
-Paste [`apps-script/Code.gs`](apps-script/Code.gs) into *Extensions → Apps Script*, reload the sheet, then follow
-steps 2–3 and run *Unity Sync → Rebuild dashboard* once.
-</details>
-
-Coming from the legacy CSV workflow with yearly sheets (`2025_data`, …)? Run *Unity Sync → Migrate legacy sheets → data*:
-rows are copied and de-duplicated into `data`; legacy sheets are left untouched for you to check and delete.
-
-### 2. Chrome extension
-1. Download this repository (*Code → Download ZIP*) and unzip it.
-2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the `extension/` folder.
-3. Open the extension options, paste the **Web App URL** and the **token**, click **Save & test connection**.
-4. Log in to [publisher.unity.com](https://publisher.unity.com) in the same Chrome profile and click **Sync now**.
-
-## Packages: names and colors
-
-The rebuild creates a **`Packages`** sheet with one row per product (`Package` | `Color` | `Unity name`):
-
-- **Package** — the name shown in the dashboard. Give several products the same Package to merge them
-  (e.g. a renamed product); leave the default to keep the Unity name.
-- **Color** — `#rrggbb`; every chart series whose name matches a Package gets that color
-  (the cell is painted with it). Colors are re-applied on rebuild, when the sheet is opened,
-  when `Packages` is edited and from *Unity Sync → Apply package colors*.
-- **Unity name** — `product_name` as stored in the data sheet. New products are appended at the next rebuild.
-
-The `_dash` helper sheet stays visible (`SHOW_HELPER` in `Code.gs`). To add your own menu from another
-`.gs` file, define `onOpenExtensions()`: it is called at the end of `onOpen`.
-
-## Data
-
-Sheet `data`, one row per day and product with any activity:
-
-`date, product_id, product_name, sales, revenue, gross, page_views, downloads, wishlisted, refunds, carted, quick_looks, chargebacks, free_obtained`
-
-## Privacy
-
-- Your Unity session never leaves your browser: the extension only talks to `publisher.unity.com`,
-  `assetstore.unity.com` (public product pages, for names) and **your own** Apps Script Web App.
-- No analytics, no third-party servers. The Web App token is stored in `chrome.storage.local`.
-- Your sales data lives only in your Google Sheet.
-
-## Repository layout
-
-| Path | Content |
+| Document | For |
 |---|---|
-| `extension/` | Chrome MV3 extension |
-| `apps-script/` | Apps Script backend (Web App + migration + dashboard) |
-| `docs/SPEC.md` | Contract between extension and Web App, sync algorithm |
-| `legacy/csv_downloader` | Original console script (manual CSV export), kept for reference |
+| [Installation & configuration](docs/INSTALL.md) | Setup, package names and colors, migration from the old CSV workflow, troubleshooting |
+| [How it works](docs/HOW-IT-WORKS.md) | Sync algorithm, data model, permissions, repository layout |
+| [Privacy policy](docs/PRIVACY.md) | What data is accessed, where it goes, what is stored |
+| [Technical spec](docs/SPEC.md) | Contract between the extension and the Apps Script Web App |
 
-## Legacy: console script
+## Disclaimer
 
-The original one-shot script is still available in [`legacy/csv_downloader`](legacy/csv_downloader):
-paste it in the DevTools console on publisher.unity.com after editing `START`/`END`; it downloads a CSV
-(`;` separator, `,` decimals).
+Unofficial tool, not affiliated with or endorsed by Unity Technologies. It relies on the Publisher Portal's
+internal API, which may change without notice.
 
 ## License
 
