@@ -44,7 +44,8 @@ const PROP = { TOKEN: 'SYNC_TOKEN', SS_ID: 'SPREADSHEET_ID' };
 const CHART_ROWS = 17;     // sheet rows reserved for one chart (320px)
 const TOP_N = 10;          // rows in the "top products last 30 days" table
 const PRODUCT_ROWS = 15;   // max rows of the all-time product table
-const YEAR_ROWS = 10;      // max rows of the per-year table
+let YEAR_ROWS = 10;        // rows of the per-year table: recomputed on rebuild (years in data + YEAR_SPARE)
+const YEAR_SPARE = 2;      // empty rows kept for future years before the notes
 const PIVOT_COLS = 21;     // month + 20 product columns reserved for the monthly revenue chart
 const PROBE_CELL = 'M1';   // unused _dash cell used to detect the formula separator
 const SHOW_HELPER = true;  // keep _dash visible (set false to hide it on rebuild)
@@ -580,7 +581,9 @@ function buildDashboard() {
   dash.clear();
   dash.clearConditionalFormatRules();
 
+  YEAR_ROWS = countYears(ss.getSheetByName(DATA_SHEET), 1, 2) + YEAR_SPARE;
   const L = layout();
+  fitRows(dash, L.notes + LABELS.notes.length + 1); // one empty row after the last note
   ensurePackages(ss);
   writeHelper(help);
   writeDashboard(dash, L);
@@ -911,4 +914,19 @@ function applySeriesColors(ss, colors) {
 function applyPackageColors() {
   const ss = SpreadsheetApp.getActive();
   applySeriesColors(ss, packageColors(ss));
+}
+
+/** Number of distinct years (yyyy at the start of the displayed value) in a column, from firstRow down. */
+function countYears(sheet, col, firstRow) {
+  if (!sheet || sheet.getLastRow() < firstRow) return 1;
+  const ys = new Set(sheet.getRange(firstRow, col, sheet.getLastRow() - firstRow + 1, 1).getDisplayValues()
+    .map((r) => (String(r[0]).match(/^(\d{4})/) || [])[1]).filter(Boolean));
+  return Math.max(ys.size, 1);
+}
+
+/** Resizes the sheet to exactly `rows` rows, inserting or deleting at the bottom. */
+function fitRows(sheet, rows) {
+  const n = sheet.getMaxRows();
+  if (n < rows) sheet.insertRowsAfter(n, rows - n);
+  else if (n > rows) sheet.deleteRows(rows + 1, n - rows);
 }
