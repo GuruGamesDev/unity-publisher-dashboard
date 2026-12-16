@@ -1,88 +1,135 @@
-# Unity Publisher Sync — v2 spec (contract between Chrome extension and Apps Script)
+# Technical spec
 
-Repo: /home/claude/unity-publisher-downloader (public, MIT, English docs/code comments).
-Goal: anyone with a Unity Asset Store publisher account installs (1) a Google Sheet template with an
-Apps Script backend + dashboard and (2) a Chrome MV3 extension. Data syncs automatically, once per day max.
+[← Back to README](../README.md) · [How it works](HOW-IT-WORKS.md)
 
-## Target repo layout
-```
-README.md                  # rewritten: overview, setup (sheet → web app → extension), privacy, legacy
-extension/                 # Chrome MV3, load unpacked; store-ready (no remote code, minimal perms)
-  manifest.json
-  background.js            # service worker (ES module ok)
-  lib/*.js                 # unity api client, date utils, sync engine
-  options.html/.js/.css    # config: Web App URL + token; "Sync now"; status (last sync, last error, rows)
-  popup.html/.js           # optional tiny status + "Sync now" (may reuse options code)
-  icons/                   # 16/32/48/128 png (generate simple placeholder icons)
-apps-script/
-  Code.gs                  # single file: web app + dashboard + migration
-  appsscript.json          # manifest (timeZone, webapp config, runtime V8)
-legacy/csv_downloader      # the old console script, moved here unchanged
-docs/ARCHITECTURE.md       # short: flow diagram (mermaid), contract, design decisions
-```
+Contract between the Chrome extension and the Apps Script Web App, and the sync algorithm.
+Constants are named as in the code, so they can be found with a search.
 
 ## Unity internal API (unofficial, reverse engineered — may change)
-- Host: https://publisher.unity.com (user must be logged in in Chrome).
+
+- Host: `https://publisher.unity.com` (the user must be logged in, in the same Chrome profile).
 - `POST /publisher-v2-api/dashboard/package`
-  headers: `Content-Type: application/json`, `Accept: application/json`, `x-csrf-token: <value of _csrf cookie>`
-  body: `{ "start_date": "YYYY-MM-DDT00:00:00Z", "end_date": "<next day>T00:00:00Z", "package_ids": [] }`
-  credentials: include. Response: object keyed by package_id → metrics object with fields
-  `sales, revenue, gross, page_views, downloads, wishlisted, refunds, carted, quick_looks, chargebacks, free_obtained` (numbers, may be missing → 0).
-  Verified: a month range returns per-package aggregates equal to the sum of daily calls; months before the first package return `{}`.
-- Other endpoints seen (shape unknown, do NOT depend on them): `/publisher-v2-api/user`, `/internal-publisher`, `/proxy`, `/package-presets`.
-- Not logged in → 401/403 or redirect/HTML. Treat any non-JSON / non-2xx as `NOT_LOGGED_IN` (401/403) or `API_ERROR`.
-- Product names: NOT available from the metrics endpoint. Resolve via public page
-  `https://assetstore.unity.com/packages/slug/{id}` (redirects to canonical page; parse `<title>` or og:title, strip " | ... | Unity Asset Store" suffix).
-  Cache names (chrome.storage + the sheet already stores product_name per row; backend GET returns known names). Fallback name `#<id>`.
+  - headers: `Content-Type: application/json`, `Accept: application/json`, `x-csrf-token: <value of the _csrf cookie>`
+  - body: `{ "start_date": "YYYY-MM-DDT00:00:00Z", "end_date": "<next day>T00:00:00Z", "package_ids": [] }`
+  - credentials: include.
+  - response: object keyed by `package_id` → metrics object with
+    `sales, revenue, gross, page_views, downloads, wishlisted, refunds, carted, quick_looks, chargebacks, free_obtained`
+    (numbers; a missing field means 0).
+  - A month range returns per-package aggregates equal to the sum of the daily calls; months before the first package return `{}`.
+- Not logged in: 401/403, or a redirect/HTML page. 401/403 → `NOT_LOGGED_IN`; any other non-2xx or non-JSON → `API_ERROR`.
+- Product names are not returned by the metrics endpoint. They are resolved from the public page
+  `https://assetstore.unity.com/packages/slug/{id}` (redirects to the canonical page; `og:title`/`<title>`,
+  without the ` | … | Unity Asset Store` suffix). Order: names already in the sheet (`status.products`),
+  local cache (`nameCache`), public page. Fallback: `#<id>`.
 
 ## Data model (Google Sheet)
-Single sheet `data`, header row 1, exactly these 14 columns (same as legacy CSV/sheets):
+
+Sheet `data`, header in row 1, exactly these 14 columns:
+
 `date, product_id, product_name, sales, revenue, gross, page_views, downloads, wishlisted, refunds, carted, quick_looks, chargebacks, free_obtained`
-- `date`: real Date value (yyyy-mm-dd format), product_id as plain text/number consistently (store as string key internally), numeric columns as numbers (never locale strings).
-- Rows only for (day, product) with any non-zero field (same rule as legacy), BUT upsert must also handle a row that becomes all-zero later (e.g. revised) → keep the row updated with zeros (simplest, correct).
-- Key = `date|product_id`. Sorted by date asc, product_id asc after each write.
-- Legacy sheets `2024_data`, `2025_data`, `2026_data` (same 14 columns, header row) → migration function copies into `data`, dedups by key, does NOT delete legacy sheets (user deletes manually after check).
 
-## Web App contract (Apps Script `doGet` / `doPost`, deployed "Execute as: Me", "Who has access: Anyone")
-Auth: shared secret token stored in Script Properties `SYNC_TOKEN` (created by menu item "Setup sync token" → shows token in a dialog). Every request carries `token`.
-Because Apps Script web apps redirect (302 → script.googleusercontent.com), the extension uses `fetch` with redirect: 'follow'; POST body is `text/plain` JSON (avoid CORS preflight; extension has host_permissions anyway).
+- `date` is a real date (`yyyy-mm-dd` format, written as a serial number to be independent from the
+  spreadsheet time zone); metrics are numbers, never locale strings; `product_id` is compared as a string.
+- Key `date|product_id`; rows sorted by date, then product_id, after each write.
+- Only (day, product) pairs with some activity are inserted; an existing row that later becomes all-zero
+  (e.g. revised) is updated to zeros, not deleted.
+- Legacy yearly sheets (`NNNN_data`, same columns) are copied into `data` by the migration, de-duplicated
+  by key; the legacy sheets are not deleted.
 
-- `GET  <webAppUrl>?token=...&action=status` →
-  `{ ok:true, lastDate:"YYYY-MM-DD"|null, rowCount:n, products:{ "<id>":"<name>", ... }, spreadsheetId:"...", spreadsheetUrl:"https://docs.google.com/spreadsheets/d/<id>/edit", apiVersion:1 }`
-- `POST <webAppUrl>` body `{ token, action:"upsert", rows:[ [date,product_id,product_name,...11 numbers] , ... ] }` →
-  `{ ok:true, inserted:n, updated:n, skipped:n, unchanged:n, lastDate:"YYYY-MM-DD", rowCount:n }`
-  Rows whose 11 metrics are all 0 and whose key does not exist yet are NOT inserted (counted in `skipped`); if the key exists the row is updated to zeros. `unchanged` counts existing rows resent with identical values (not rewritten).
-  Must use LockService. Efficient: read data range once, map key→row index, batch setValues. Rows arrive in chunks (≤ 2000 rows per POST).
-- Errors: `{ ok:false, error:"BAD_TOKEN"|"BAD_REQUEST"|"..." , message }` (HTTP 200 always — Apps Script can't set status codes).
-- Dashboard does not need rebuilding after upsert (formulas + open-ended chart ranges). Optional: after upsert call `SpreadsheetApp.flush()`.
+## Web App contract
+
+Apps Script `doGet` / `doPost`, deployed with *Execute as: Me*, *Who has access: Anyone*.
+
+- **Auth**: shared secret in Script Properties `SYNC_TOKEN`, created by *Unity Sync → Setup sync token*.
+  Every request carries `token`. The spreadsheet id is stored in `SPREADSHEET_ID` by the same menu item
+  (a copied sheet discards the inherited token).
+- Apps Script redirects (302 → `script.googleusercontent.com`): the extension uses `redirect: 'follow'`
+  and sends POST bodies as `text/plain` JSON, to avoid a CORS preflight.
+- Always HTTP 200 (Apps Script cannot set status codes); errors are
+  `{ ok:false, error:"BAD_TOKEN"|"BAD_REQUEST"|…, message }`.
+
+### `GET <webAppUrl>?token=…&action=status`
+
+```json
+{ "ok": true, "lastDate": "YYYY-MM-DD" | null, "rowCount": 0,
+  "products": { "<id>": "<name>" }, "spreadsheetId": "…",
+  "spreadsheetUrl": "https://docs.google.com/spreadsheets/d/<id>/edit", "apiVersion": 1 }
+```
+
+### `POST <webAppUrl>` — upsert
+
+Body: `{ "token": "…", "action": "upsert", "rows": [ [date, product_id, product_name, …11 numbers], … ] }`
+
+```json
+{ "ok": true, "inserted": 0, "updated": 0, "skipped": 0, "unchanged": 0, "lastDate": "YYYY-MM-DD", "rowCount": 0 }
+```
+
+- `skipped`: all-zero rows whose key does not exist yet (not inserted).
+- `unchanged`: existing rows re-sent with identical values (not rewritten).
+- Uses `LockService`; reads the data range once, maps key → row, writes with batched `setValues`.
+- The extension sends chunks of `CHUNK_SIZE` = 2000 rows; the server rejects more than `MAX_ROWS_PER_REQUEST` = 5000.
+- No dashboard rebuild is needed after an upsert (formulas + open-ended chart ranges).
 
 ## Sync algorithm (extension)
-Triggers: `chrome.runtime.onStartup`, `chrome.runtime.onInstalled`, and when a tab finishes loading the configured spreadsheet (`tabs.onUpdated`, status complete, URL contains `/spreadsheets/d/<spreadsheetId>`; spreadsheetId cached from last status call), plus manual "Sync now" (bypasses daily skip).
-Daily gate: `chrome.storage.local.lastSyncDay` (local date, YYYY-MM-DD) === today → skip (automatic triggers only). Set ONLY after a fully successful sync. Single-flight guard (no concurrent syncs; MV3 SW can die → persist a `syncInProgressSince` timestamp, treat as stale after 10 min).
+
+**Triggers**: `runtime.onStartup`, `runtime.onInstalled`, a tab that finishes loading the configured
+spreadsheet (`tabs.onUpdated`, URL contains `/spreadsheets/d/<spreadsheetId>`, id cached from the last
+status call), and manual *Sync now*.
+
+**Daily gate**: automatic triggers are skipped when `lastSyncDay` (local date) is today. It is set only
+after a fully successful sync; *Sync now* ignores it.
+
+**Single flight**: no concurrent syncs. The MV3 service worker can be killed, so the lock is a persisted
+`syncInProgressSince` timestamp, considered stale after `STALE_LOCK_MS` (10 min).
+
 Steps:
-1. Load config (webAppUrl, token). Missing → badge "SET", stop.
-2. GET status → lastDate, products, spreadsheetId.
-3. Compute range: end = yesterday (UTC date). If lastDate: start = min(lastDate - 13 days, lastDate+1) i.e. re-fetch a rolling 14-day window ending at lastDate, then continue to end. If no lastDate (first run): discover start by probing month ranges backward from current month (one request per month, using month aggregate); stop after 3 consecutive months with zero activity across all packages, or at hard floor 2010-01-01; start = first day of the earliest month with activity.
-4. Fetch day by day (concurrency 3–4, small retry with backoff on 429/5xx, abort on 401/403 → badge "!" title "Log in to publisher.unity.com", no lastSyncDay update).
-5. Resolve unknown product names (from status.products, cache, else public page fetch).
-6. POST rows in chunks of ≤ 2000. Update storage: lastSyncDay, lastSyncAt, lastResult {inserted, updated, range}, lastError null. Badge cleared.
-7. On errors: store lastError {code, message, at}, badge "!" (red). No notifications (user explicitly doesn't want alerts beyond the passive badge).
-CSRF: read `_csrf` cookie via `chrome.cookies.get({url:"https://publisher.unity.com", name:"_csrf"})`. Do fetches from the service worker with `credentials:"include"`.
-[Probable] cookies are sent from the SW thanks to host_permissions. FALLBACK (implement behind a function, used automatically if SW fetch returns 401/403/non-JSON while the _csrf cookie exists): open an inactive background tab on https://publisher.unity.com/ (`chrome.tabs.create({active:false})`), run the fetch loop inside it with `chrome.scripting.executeScript` (world MAIN or ISOLATED, same-origin fetch), return rows, close tab.
 
-Permissions (minimal): `storage`, `cookies`, `scripting`, `tabs` (only if needed for URL matching; prefer host-permission-based tabs URL visibility), `alarms` not needed.
-host_permissions: `https://publisher.unity.com/*`, `https://assetstore.unity.com/*`, `https://script.google.com/*`, `https://script.googleusercontent.com/*`, `https://docs.google.com/spreadsheets/*`.
+1. Load config (`webAppUrl`, `token`). Missing → badge `SET`, stop.
+2. `GET status` → `lastDate`, `products`, `spreadsheetId`.
+3. Range, ending yesterday (UTC):
+   - with `lastDate`: re-fetch the last `REFETCH_DAYS` (14) days up to `lastDate`, then continue to yesterday;
+   - first run: probe month aggregates backwards from the current month; stop after `EMPTY_MONTHS_STOP`
+     (3) consecutive empty months or at `FLOOR_MONTH` (2010-01-01); start = first day of the earliest active month.
+4. Fetch day by day (`DEFAULT_CONCURRENCY` = 4, up to 3 retries with backoff on 429/5xx). 401/403 → abort,
+   badge `!`, "Log in to publisher.unity.com".
+5. Resolve unknown product names (see above).
+6. POST rows in chunks. Store `lastSyncDay`, `lastSyncAt`, `lastResult`, clear `lastError` and the badge.
+7. On error: store `lastError {code, message, at}`, badge `!` (red). No notifications by design.
 
-## Dashboard (Apps Script `buildDashboard`) — keep legacy look (see legacy_Codice.gs)
-Changes vs legacy:
-1. Source = single `data` sheet (`data!A2:N`), no DATA_SHEETS list.
-2. Charts on OPEN-ENDED ranges (e.g. `_dash!P1:Z` for the pivot with a generous column count, `_dash!Y1:AB`) so new months/products appear without rebuild. If a fixed column count is unavoidable for the pivot, reserve e.g. 20 product columns.
-3. Free products: no hard-coded 'Free Fence Pack'. A product is free if its total revenue = 0 and total free_obtained > 0 (compute in `_dash`, e.g. a helper product table with isFree flag) — traffic chart becomes "visite prodotti a pagamento" vs "visite prodotti gratuiti" vs "free ottenuti"; KPI card 4 = "Prodotti gratuiti · ottenuti". UI labels stay in Italian (owner's sheet) — keep labels in a single `LABELS` const object so they are easy to translate; default Italian is fine.
-4. NEW section "Ultimi 30 giorni" placed right after the KPI cards (before monthly charts), anchored on the last data date L2:
-   - KPI row: ricavi netti 30gg, vendite 30gg, visite 30gg, free ottenuti 30gg, each with % delta vs the previous 30 days (green/red conditional format).
-   - Daily line/column chart (last 30 days): ricavi netti per day (column) + visite per day (line, secondary axis) — combo chart. Data in `_dash` computed by formulas from data (SEQUENCE of 30 dates ending at L2, SUMIFS), so it auto-updates.
-   - Small table: top products last 30 days (ricavi, vendite, visite, conversione).
-   Shift the following sections down accordingly (compute row offsets from constants, not magic numbers).
-5. Keep locale handling (needsSemicolons / toLocaleFormula / fixLocale) — it works.
-6. Menu "Unity Sync": "Ricostruisci dashboard", "Migra fogli legacy → data", "Setup sync token / mostra token", "Info deploy web app".
-7. Notes section updated (no more "rilancia se aggiungi un foglio").
+**CSRF**: `_csrf` cookie read with `chrome.cookies.get`; fetches run in the service worker with `credentials: "include"`.
+
+**Tab fallback**: if the service-worker fetch is rejected as unauthenticated while the `_csrf` cookie
+exists, the same fetch loop runs inside an inactive `publisher.unity.com` tab (`chrome.scripting.executeScript`,
+same-origin), which is closed afterwards.
+
+## Permissions
+
+`storage`, `cookies`, `scripting`; host permissions: `publisher.unity.com`, `assetstore.unity.com`,
+`script.google.com`, `script.googleusercontent.com`, `docs.google.com/spreadsheets`.
+The reason for each one is in [How it works](HOW-IT-WORKS.md#permissions).
+
+## Dashboard (Apps Script `buildDashboard`)
+
+Everything is formulas: the `Dashboard` sheet reads from the `_dash` helper sheet, which reads from `data`.
+Charts use open-ended ranges, so new days, months and products appear without a rebuild.
+
+Sections, top to bottom (row offsets computed in `layout()`, no magic numbers):
+
+1. KPI cards: net revenue all time, net revenue year-to-date vs same period last year, sales all time
+   with conversion, free products obtained.
+2. **Last 30 days**, anchored on the last data date: KPIs with % delta vs the previous 30 days,
+   daily combo chart (net revenue bars + visits line), top products table (up to `TOP_N_MAX` = 10).
+3. Monthly net revenue per product (stacked columns, up to 20 paid products: `PIVOT_COLS`).
+4. Monthly traffic: visits of paid and free products, free obtained, sales (right axis).
+5. Products all time; by year; notes.
+
+Rules:
+
+- **Free product**: total revenue 0 and total `free_obtained` > 0 (computed, never hard-coded).
+- **Packages** sheet (`Package | Color | Unity name`): display name and chart color per product;
+  products sharing a Package are merged.
+- **Labels**: all UI text is in the `LABELS` object (English), for easy translation.
+- **Locale**: in `;`-separator locales formulas are converted after being written
+  (`needsSemicolons` / `toLocaleFormula` / `fixLocale`); formulas must not contain decimal literals.
+- Menu *Unity Sync*: Rebuild dashboard, Migrate legacy sheets → data, Setup sync token / show token,
+  Web app deploy info, Apply package colors. Another `.gs` file can add items by defining `onOpenExtensions()`.

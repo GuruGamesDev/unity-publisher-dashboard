@@ -1,5 +1,5 @@
 /*
- * Unity Publisher Sync - service worker.
+ * Unity Publisher Dashboard - service worker.
  *
  * Permissions (manifest.json cannot hold comments, so they are justified here):
  *   storage  - keep the Web App URL/token, sync state and the product-name cache (chrome.storage.local).

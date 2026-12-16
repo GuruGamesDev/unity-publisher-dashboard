@@ -1,5 +1,5 @@
 /**
- * Unity Publisher Sync - Google Apps Script backend + dashboard.
+ * Unity Publisher Dashboard - Google Apps Script backend + dashboard.
  *
  * Three parts in one file:
  *   1. Web App (doGet / doPost): token-protected API used by the Chrome extension
@@ -108,7 +108,7 @@ const LABELS = {
   notes: [
     'Net revenue = "revenue" column (after the store share, ~70% of gross). Currency as in the Publisher Portal.',
     'Conversion = sales / page visits, paid products only. "downloads" is not used: it includes re-downloads.',
-    'Data is pushed by the Chrome extension (Unity Publisher Sync): tables and charts update by themselves, no rebuild needed.',
+    'Data is pushed by the Chrome extension (Unity Publisher Dashboard): tables and charts update by themselves, no rebuild needed.',
     'Free product = total revenue 0 and free obtained > 0 (detected automatically). The monthly chart shows up to 20 paid products.',
     'Names and chart colors come from the "Packages" sheet: rename a product or merge several products into one package there.',
   ],
