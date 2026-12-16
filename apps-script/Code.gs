@@ -45,9 +45,9 @@ const CHART_ROWS = 17;     // sheet rows reserved for one chart (320px)
 let TOP_N = 10;            // rows of the "top products last 30 days" table: recomputed on rebuild
 const TOP_N_MAX = 10;      // upper bound of TOP_N
 let PRODUCT_ROWS = 15;     // rows of the all-time product table: recomputed on rebuild (packages + PRODUCT_SPARE)
-const PRODUCT_SPARE = 1;   // empty rows kept for new products
+const PRODUCT_SPARE = 1;   // empty row kept for a new product; it is also the gap after the table
 let YEAR_ROWS = 10;        // rows of the per-year table: recomputed on rebuild (years in data + YEAR_SPARE)
-const YEAR_SPARE = 2;      // empty rows kept for future years before the notes
+const YEAR_SPARE = 1;      // empty row kept for a future year; it is also the gap before the notes
 const PIVOT_COLS = 21;     // month + 20 product columns reserved for the monthly revenue chart
 const PROBE_CELL = 'M1';   // unused _dash cell used to detect the formula separator
 const SHOW_HELPER = true;  // keep _dash visible (set false to hide it on rebuild)
@@ -562,11 +562,11 @@ function layout() {
   const L = {};
   let r = 4;
   const take = (name, n) => { L[name] = r; r += n; };
-  take('kpi', 4); take('l30Title', 1); take('l30Kpi', 4); take('l30ChartTitle', 1); take('l30Chart', CHART_ROWS + 1);
-  take('topTitle', 1); take('topHead', 1); take('top', TOP_N + 1);
-  take('monthTitle', 1); take('monthChart', CHART_ROWS + 1); take('trafficTitle', 1); take('trafficChart', CHART_ROWS + 1);
-  take('prodTitle', 1); take('prodHead', 1); take('prod', PRODUCT_ROWS + 1);
-  take('yearTitle', 1); take('yearHead', 1); take('year', YEAR_ROWS + 1); take('notes', 1);
+  take('kpi', 4); take('l30Title', 1); take('l30Kpi', 4); take('l30ChartTitle', 1); take('l30Chart', CHART_ROWS);
+  take('topTitle', 1); take('topHead', 1); take('top', TOP_N);
+  take('monthTitle', 1); take('monthChart', CHART_ROWS); take('trafficTitle', 1); take('trafficChart', CHART_ROWS);
+  take('prodTitle', 1); take('prodHead', 1); take('prod', PRODUCT_ROWS);
+  take('yearTitle', 1); take('yearHead', 1); take('year', YEAR_ROWS); take('notes', 1);
   return L;
 }
 
