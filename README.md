@@ -21,9 +21,11 @@ Unity Publisher Dashboard copies your daily analytics into a Google Sheet you co
 
 ## Get started
 
-Setup takes about 5 minutes: copy the template sheet, deploy it as a web app, install the extension.
+Setup: copy the template sheet, deploy it as a web app, install the extension.
 
-➡️ **[Installation guide](docs/INSTALL.md)**
+**[Installation guide](docs/INSTALL.md)**
+
+⚙️ wip: extension in chrome, just 1 click
 
 ## Learn more
 
