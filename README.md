@@ -25,7 +25,7 @@ Setup: copy the template sheet, deploy it as a web app, install the extension.
 
 **[Installation guide](docs/INSTALL.md)**
 
-⚙️ wip: extension in chrome, just 1 click
+⚙️ wip: extension for chrome, just 1 click
 
 ## Learn more
 
